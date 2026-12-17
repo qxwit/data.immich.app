@@ -9,9 +9,6 @@ import {
   MetricSample,
 } from './analytics-engine-time-series.processor';
 
-/**
- * Cloudflare Analytics Engine SQL binding.
- */
 export interface AnalyticsSQLBinding {
   query(args: {
     query: string;
@@ -22,10 +19,6 @@ export interface AnalyticsSQLBinding {
   }>;
 }
 
-/**
- * Maps the API metric name to the metric and field names
- * stored by AnalyticsMetricMapper.
- */
 interface MetricMapping {
   metricName: string;
   fieldName: string;
@@ -62,13 +55,6 @@ const METRIC_MAPPINGS: Record<string, MetricMapping> = {
   },
 };
 
-/**
- * Resolve the API metric name.
- *
- * Example:
- * immich_data:repository_star_total:max1h
- * -> repository_star_total
- */
 const getMetricMapping = (metricName: string): MetricMapping => {
   const normalized = metricName
     .replace(/^immich_data:/, '')
@@ -85,14 +71,6 @@ const getMetricMapping = (metricName: string): MetricMapping => {
   return mapping;
 };
 
-/**
- * Parse the label expressions supported by the current API.
- *
- * Current API usage:
- * repository_name="immich"
- *
- * Mapper v2 stores repository_name in blob5.
- */
 const parseLabels = (
   labels: string[],
 ): {
@@ -124,25 +102,6 @@ const parseLabels = (
   return { repositoryName };
 };
 
-/**
- * Analytics Engine implementation of IMetricsQueryRepository.
- *
- * Mapper v2 blob layout:
- * blob1 = metric name
- * blob2 = field name
- * blob3 = field type
- * blob4 = environment
- * blob5 = repository_name
- * blob6 = org_name
- * blob7 = other tags JSON
- * blob8 = schema version
- *
- * double1 = event timestamp in milliseconds
- * double2 = metric value
- *
- * Analytics Engine timestamp is ingestion time.
- * double1 is the original event timestamp.
- */
 export class AnalyticsEngineMetricsQueryRepository
   implements IMetricsQueryRepository
 {
@@ -185,7 +144,6 @@ export class AnalyticsEngineMetricsQueryRepository
       'blob1 = $metricName',
       'blob2 = $fieldName',
       'blob4 = $environment',
-      'blob7 = $otherTags',
       'blob8 = $schemaVersion',
       'double1 >= $start',
       'double1 <= $end',
@@ -195,7 +153,6 @@ export class AnalyticsEngineMetricsQueryRepository
       metricName: mapping.metricName,
       fieldName: mapping.fieldName,
       environment: this.environment,
-      otherTags: '{}',
       schemaVersion: 'v2',
       start,
       end,
@@ -221,6 +178,13 @@ export class AnalyticsEngineMetricsQueryRepository
       query,
       params,
     });
+
+    if (response.rows >= 10000) {
+      throw new Error(
+        'Analytics Engine query reached the 10000-row limit. ' +
+        'Results may be incomplete; refusing to return truncated data.',
+      );
+    }
 
     const samples: MetricSample[] = response.data.map((row) => {
       const timestamp = Number(row.event_timestamp);

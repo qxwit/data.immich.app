@@ -15,7 +15,7 @@ STAGE = "main"
 SLUG = "slug"
 
 # Metrics backend selection
-METRICS_WRITE_BACKEND = "victoriametrics"
+METRICS_WRITE_BACKEND = "dual"
 METRICS_QUERY_BACKEND = "victoriametrics"
 
 # Analytics Engine dataset name

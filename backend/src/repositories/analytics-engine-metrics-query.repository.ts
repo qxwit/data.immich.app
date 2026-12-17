@@ -20,19 +20,13 @@ export interface AnalyticsSQLBinding {
 }
 
 /**
- * Maps the public metric name to the actual field name
- * stored by AnalyticsMetricMapper.
- *
- * AnalyticsMetricMapper stores one data point per field:
- * blob1 = metric name
- * blob2 = field name
- * blob3 = field type
- * blob4 = tags JSON
- * blob5 = schema version
- * double1 = timestamp in milliseconds
- * double2 = value
+ * Maps API metric names to their actual stored field names.
  */
 const getMetricFieldName = (metricName: string): string => {
+  const normalized = metricName
+    .replace(/^immich_data:/, '')
+    .replace(/:max\d+[hd]$/, '');
+
   const mappings: Record<string, string> = {
     repository_issue_open_total: 'open_total',
     repository_pull_request_open_total: 'open_total',
@@ -43,11 +37,13 @@ const getMetricFieldName = (metricName: string): string => {
     repository_discord_member_total: 'total',
   };
 
-  const normalized = metricName
-    .replace(/^immich_data:/, '')
-    .replace(/:max\d+[hd]$/, '');
+  const fieldName = mappings[normalized];
 
-  return mappings[normalized] ?? 'total';
+  if (!fieldName) {
+    throw new Error(`Unsupported metric field mapping: ${metricName}`);
+  }
+
+  return fieldName;
 };
 
 export class AnalyticsEngineMetricsQueryRepository
@@ -78,7 +74,7 @@ export class AnalyticsEngineMetricsQueryRepository
     const conditions = [
       'blob1 = $metricName',
       'blob2 = $fieldName',
-      'JSONExtractString(blob4, \'environment\') = $environment',
+      'blob5 = $schemaVersion',
       'double1 >= $start',
       'double1 <= $end',
     ];
@@ -86,7 +82,7 @@ export class AnalyticsEngineMetricsQueryRepository
     const params: Record<string, string | number> = {
       metricName,
       fieldName,
-      environment: this.environment,
+      schemaVersion: 'v1',
       start,
       end,
     };

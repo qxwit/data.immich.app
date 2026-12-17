@@ -4,7 +4,7 @@ import { InfluxMetricsPushProvider } from 'src/repositories/influx-metrics-provi
 import {
   AnalyticsEngineDatasetBinding,
   AnalyticsEngineMetricsPushProvider,
-} from './analytics-engine-metrics-provider.repository';
+} from 'src/repositories/analytics-engine-metrics-provider.repository';
 
 export type MetricsWriteBackend =
   | 'victoriametrics'

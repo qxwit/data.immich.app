@@ -1,29 +1,48 @@
 #:schema node_modules/wrangler/config-schema.json
+
 name = "tiles-dev"
 main = "src/index.ts"
+
 compatibility_date = "2024-07-29"
 compatibility_flags = ["nodejs_compat"]
 
-# Define environment variables for your Workers script
+# Environment variables
 [vars]
+
 DEPLOYMENT_KEY = "20240812"
 ENVIRONMENT = "production"
 STAGE = "main"
 SLUG = "slug"
 
-[[queues.producers]]
-  queue = "data-ingest-dev"
-  binding = "DATA_QUEUE"
+# Metrics backend selection
+METRICS_WRITE_BACKEND = "victoriametrics"
+METRICS_QUERY_BACKEND = "victoriametrics"
 
-[[queues.consumers]]
-  queue = "data-ingest-dev"
-  max_batch_size = 10
-  max_batch_timeout = 30
-  max_retries = 10
-  dead_letter_queue = "data-ingest-dev-dlq"
+# Analytics Engine dataset name
+ANALYTICS_ENGINE_DATASET = "immich_metrics"
 
-[triggers]
-crons = ["0 */6 * * *"]
+# Analytics Engine write binding
+[[analytics_engine_datasets]]
+binding = "ANALYTICS_ENGINE"
+dataset = "immich_metrics"
 
+# Analytics SQL read binding
 [analytics]
 binding = "ANALYTICS_SQL"
+
+# Queue producer
+[[queues.producers]]
+queue = "data-ingest-dev"
+binding = "DATA_QUEUE"
+
+# Queue consumer
+[[queues.consumers]]
+queue = "data-ingest-dev"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 10
+dead_letter_queue = "data-ingest-dev-dlq"
+
+# Scheduled trigger
+[triggers]
+crons = ["0 */6 * * *"]

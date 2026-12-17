@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "packageManager":"npm@11.9.1",
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",

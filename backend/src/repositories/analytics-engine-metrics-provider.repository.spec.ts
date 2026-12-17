@@ -3,7 +3,7 @@ import { Metric } from 'src/interfaces/metrics.interface';
 import {
   AnalyticsEngineMetricsPushProvider,
   AnalyticsEngineDatasetBinding,
-} from './analytics-engine-metrics-provider.repository';
+} from 'src/repositories/analytics-engine-metrics-provider.repository';
 
 describe('AnalyticsEngineMetricsPushProvider', () => {
   it('should write mapped data points to Analytics Engine', () => {

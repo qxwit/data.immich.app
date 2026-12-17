@@ -1,18 +1,37 @@
 import { Metric } from 'src/interfaces/metrics.interface';
 
-export const ANALYTICS_METRIC_SCHEMA_VERSION = 'v1';
+export const ANALYTICS_METRIC_SCHEMA_VERSION = 'v2';
 
 export interface AnalyticsEngineDataPoint {
   blobs: string[];
   doubles: number[];
-  index: string;
+  indexes: string[];
 }
 
-const MAX_INDEX_LENGTH = 96;
+const MAX_INDEX_BYTES = 96;
 const MAX_BLOB_BYTES = 16 * 1024;
 
 const byteLength = (value: string): number =>
   new TextEncoder().encode(value).length;
+
+const encodeIndex = (parts: string[]): string => {
+  const raw = parts.join('|');
+
+  if (byteLength(raw) <= MAX_INDEX_BYTES) {
+    return raw;
+  }
+
+  // Stable compact fallback.
+  // Full labels remain available in blobs.
+  let hash = 2166136261;
+
+  for (const char of raw) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  return `h:${(hash >>> 0).toString(16)}`;
+};
 
 export class AnalyticsMetricMapper {
   map(metric: Metric): AnalyticsEngineDataPoint[] {
@@ -26,56 +45,79 @@ export class AnalyticsMetricMapper {
       throw new Error('Metric name cannot be empty');
     }
 
-    if (byteLength(metricName) > MAX_INDEX_LENGTH) {
-      throw new Error(
-        `Metric name exceeds Analytics Engine index limit: ${metricName}`,
-      );
-    }
-
     const timestamp = metric.timestamp.getTime();
 
     if (!Number.isFinite(timestamp)) {
       throw new Error('Invalid metric timestamp');
     }
 
-    const tags = JSON.stringify(
-      Object.fromEntries(
-        [...metric.tags.entries()].sort(([a], [b]) =>
-          a.localeCompare(b),
-        ),
+    const tags = Object.fromEntries(
+      [...metric.tags.entries()].sort(([a], [b]) =>
+        a.localeCompare(b),
       ),
     );
 
-    if (byteLength(tags) > MAX_BLOB_BYTES) {
-      throw new Error('Metric tags exceed Analytics Engine blob limit');
-    }
+    const environment = tags.environment ?? '';
+    const repository = tags.repository_name ?? '';
+    const organization = tags.org_name ?? '';
 
-    const points: AnalyticsEngineDataPoint[] = [];
+    const remainingTags = Object.fromEntries(
+      Object.entries(tags).filter(
+        ([key]) =>
+          !['environment', 'repository_name', 'org_name'].includes(key),
+      ),
+    );
 
-    for (const [fieldName, field] of metric.fields) {
-      const value = Number(field.value);
+    const otherTags = JSON.stringify(remainingTags);
 
-      if (!Number.isFinite(value)) {
-        throw new Error(
-          `Invalid metric field value: ${metricName}.${fieldName}`,
-        );
+    const blobs = [
+      metricName,
+      '',
+      '',
+      environment,
+      repository,
+      organization,
+      otherTags,
+      ANALYTICS_METRIC_SCHEMA_VERSION,
+    ];
+
+    for (const blob of blobs) {
+      if (byteLength(blob) > MAX_BLOB_BYTES) {
+        throw new Error('Analytics Engine blob exceeds size limit');
       }
-
-      const blobs = [
-        metricName,
-        fieldName,
-        field.type,
-        tags,
-        ANALYTICS_METRIC_SCHEMA_VERSION,
-      ];
-
-      points.push({
-        blobs,
-        doubles: [timestamp, value],
-        index: metricName,
-      });
     }
 
-    return points;
+    const index = encodeIndex([
+      metricName,
+      environment,
+      repository,
+    ]);
+
+    return [...metric.fields.entries()].map(
+      ([fieldName, field]) => {
+        const value = Number(field.value);
+
+        if (!Number.isFinite(value)) {
+          throw new Error(
+            `Invalid metric value: ${metricName}.${fieldName}`,
+          );
+        }
+
+        return {
+          blobs: [
+            metricName,
+            fieldName,
+            field.type,
+            environment,
+            repository,
+            organization,
+            otherTags,
+            ANALYTICS_METRIC_SCHEMA_VERSION,
+          ],
+          doubles: [timestamp, value],
+          indexes: [index],
+        };
+      },
+    );
   }
 }

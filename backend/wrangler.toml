@@ -15,8 +15,8 @@ STAGE = "main"
 SLUG = "slug"
 
 # Metrics backend selection
-METRICS_WRITE_BACKEND = "dual"
-METRICS_QUERY_BACKEND = "victoriametrics"
+METRICS_WRITE_BACKEND = "analytics-engine"
+METRICS_QUERY_BACKEND = "analytics-engine"
 
 # Analytics Engine dataset name
 ANALYTICS_ENGINE_DATASET = "immich_metrics"

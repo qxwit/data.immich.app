@@ -24,3 +24,6 @@ SLUG = "slug"
 
 [triggers]
 crons = ["0 */6 * * *"]
+
+[analytics]
+binding = "ANALYTICS_SQL"

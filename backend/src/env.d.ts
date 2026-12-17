@@ -11,4 +11,36 @@ interface WorkerEnv extends Omit<Env, 'ENVIRONMENT' | 'STAGE' | 'DEPLOYMENT_KEY'
   GITHUB_APP_INSTALLATION_ID: string;
   REDDIT_OAUTH_CLIENT_ID: string;
   REDDIT_OAUTH_CLIENT_SECRET: string;
+  METRICS_WRITE_BACKEND:
+  | 'victoriametrics'
+  | 'analytics-engine'
+  | 'dual';
+
+METRICS_QUERY_BACKEND:
+  | 'victoriametrics'
+  | 'analytics-engine';
+
+ANALYTICS_ENGINE_DATASET: string;
+
+ANALYTICS_ENGINE: {
+  writeDataPoint(dataPoint: {
+    blobs?: string[];
+    doubles?: number[];
+    indexes?: string[];
+  }): void;
+};
+
+ANALYTICS_SQL: {
+  query(args: {
+    query: string;
+    params?: Record<
+      string,
+      string | number | boolean | null
+    >;
+  }): Promise<{
+    data: Record<string, unknown>[];
+    rows: number;
+    statistics?: Record<string, number>;
+  }>;
+};
 }

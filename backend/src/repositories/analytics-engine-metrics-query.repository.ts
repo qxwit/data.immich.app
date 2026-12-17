@@ -7,7 +7,7 @@ import {
 import {
   AnalyticsEngineTimeSeriesProcessor,
   MetricSample,
-} from './analytics-engine-time-series.processor';
+} from 'src/repositories/analytics-engine-time-series.processor';
 
 export interface AnalyticsSQLBinding {
   query(args: {

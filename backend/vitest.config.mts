@@ -1,4 +1,4 @@
-import { defineWorkersConfig } from '@cloudflare/vitest-plugin/config';
+import { defineWorkersConfig } from '@cloudflare/vitest-plugin';
 
 export default defineWorkersConfig({
   test: {

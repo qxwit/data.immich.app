@@ -1,134 +1,271 @@
 import {
-  IMetricsQueryRepository,
-  QueryMaxOverTimeArgs,
-  RangeQueryResponse,
-} from 'src/interfaces/query-metrics.interface';
+IMetricsQueryRepository,
+QueryMaxOverTimeArgs,
+RangeQueryResponse,
+} from ‘src/interfaces/query-metrics.interface’;
 
 import {
-  AnalyticsEngineTimeSeriesProcessor,
-  MetricSample,
-} from './analytics-engine-time-series.processor';
-
-export interface AnalyticsSQLBinding {
-  query(args: {
-    query: string;
-    params?: Record<string, string | number | boolean | null>;
-  }): Promise<{
-    data: Record<string, unknown>[];
-    rows: number;
-  }>;
-}
+AnalyticsEngineTimeSeriesProcessor,
+MetricSample,
+} from ‘./analytics-engine-time-series.processor’;
 
 /**
- * Maps API metric names to their actual stored field names.
- */
-const getMetricFieldName = (metricName: string): string => {
-  const normalized = metricName
-    .replace(/^immich_data:/, '')
-    .replace(/:max\d+[hd]$/, '');
 
-  const mappings: Record<string, string> = {
-    repository_issue_open_total: 'open_total',
-    repository_pull_request_open_total: 'open_total',
-    repository_star_total: 'total',
-    repository_discussion_total: 'total',
-    repository_pull_request_merged_total: 'merged_total',
-    repository_reddit_subscriber_total: 'total',
-    repository_discord_member_total: 'total',
-  };
-
-  const fieldName = mappings[normalized];
-
-  if (!fieldName) {
-    throw new Error(`Unsupported metric field mapping: ${metricName}`);
-  }
-
-  return fieldName;
-};
-
-export class AnalyticsEngineMetricsQueryRepository
-  implements IMetricsQueryRepository
-{
-  private readonly processor =
-    new AnalyticsEngineTimeSeriesProcessor();
-
-  constructor(
-    private readonly analytics: AnalyticsSQLBinding,
-    private readonly datasetName: string,
-    private readonly environment: string,
-  ) {}
-
-  async queryMaxOverTime({
-    metricName,
-    start,
-    end,
-    step,
-    labels,
-  }: QueryMaxOverTimeArgs): Promise<RangeQueryResponse> {
-    if (!/^[a-zA-Z0-9_]+$/.test(this.datasetName)) {
-      throw new Error('Invalid Analytics Engine dataset name');
+* Cloudflare Analytics Engine SQL binding.
+    */
+    export interface AnalyticsSQLBinding {
+    query(args: {
+    query: string;
+    params?: Record<
+    string,
+    string | number | boolean | null
+    ;
+    }): Promise<{
+    data: Record<string, unknown>[];
+    rows: number;
+    }>;
     }
 
-    const fieldName = getMetricFieldName(metricName);
+/**
 
-    const conditions = [
-      'blob1 = $metricName',
-      'blob2 = $fieldName',
-      'blob5 = $schemaVersion',
-      'double1 >= $start',
-      'double1 <= $end',
-    ];
+* Maps the API metric name to the actual metric name
+* and field name stored by AnalyticsMetricMapper.
+* API metric names come from ApiWorker.
+* Stored metric names include the prefix added by
+* MetricsPushRepository:
+* immich_data_repository
+    */
+    interface MetricMapping {
+    metricName: string;
+    fieldName: string;
+    }
 
-    const params: Record<string, string | number> = {
-      metricName,
-      fieldName,
-      schemaVersion: 'v1',
-      start,
-      end,
-    };
+const METRIC_MAPPINGS: Record<string, MetricMapping> = {
+repository_issue_open_total: {
+metricName: ‘immich_data_repository_issue’,
+fieldName: ‘open_total’,
+},
 
-    labels.forEach((label, index) => {
-      const match = label.match(/^([a-zA-Z0-9_]+)="([^"]*)"$/);
+repository_pull_request_open_total: {
+metricName: ‘immich_data_repository_pull_request’,
+fieldName: ‘open_total’,
+},
 
-      if (!match) {
-        throw new Error(`Invalid label expression: ${label}`);
-      }
+repository_star_total: {
+metricName: ‘immich_data_repository_star’,
+fieldName: ‘total’,
+},
 
-      const key = match[1];
-      const value = match[2];
+repository_discussion_total: {
+metricName: ‘immich_data_repository_discussion’,
+fieldName: ‘total’,
+},
 
-      conditions.push(
-        `JSONExtractString(blob4, '${key}') = $label${index}`,
-      );
+repository_pull_request_merged_total: {
+metricName: ‘immich_data_repository_pull_request’,
+fieldName: ‘merged_total’,
+},
 
-      params[`label${index}`] = value;
-    });
+repository_reddit_subscriber_total: {
+metricName: ‘immich_data_repository_reddit_subscriber’,
+fieldName: ‘total’,
+},
 
-    const query = `
-      SELECT
-        double1 AS event_timestamp,
-        double2 AS metric_value
-      FROM events.analyticsEngine."${this.datasetName}"
-      WHERE ${conditions.join(' AND ')}
-      ORDER BY double1 ASC
-      LIMIT 10000
-    `;
+repository_discord_member_total: {
+metricName: ‘immich_data_repository_discord_member’,
+fieldName: ‘total’,
+},
+};
 
-    const response = await this.analytics.query({
-      query,
-      params,
-    });
+/**
 
-    const samples: MetricSample[] = response.data.map((row) => ({
-      timestamp: Number(row.event_timestamp),
-      value: Number(row.metric_value),
-    }));
+* Resolve the API metric name.
+* Examples:
+* immich_data:repository_star_total:max1h
+* -> repository_star_total
+    */
+    const getMetricMapping = (
+    metricName: string,
+    ): MetricMapping => {
+    const normalized = metricName
+    .replace(/^immich_data:/, ‘’)
+    .replace(/:max\d+[hd]$/, ‘’);
 
-    return this.processor.process(
-      samples,
-      start,
-      end,
-      step,
+const mapping = METRIC_MAPPINGS[normalized];
+
+if (!mapping) {
+throw new Error(
+Unsupported Analytics Engine metric: ${metricName},
+);
+}
+
+return mapping;
+};
+
+/**
+
+* Parse the label expressions supported by the current API.
+* Current API usage:
+* repository_name=“immich”
+* The mapper stores:
+* blob5 = repository_name
+* blob7 = remaining tags JSON
+* Other dynamic labels are deliberately rejected for now.
+* This avoids silently returning incorrect query results.
+    */
+    const parseLabels = (
+    labels: string[],
+    ): {
+    repositoryName?: string;
+    } => {
+    let repositoryName: string | undefined;
+
+for (const label of labels) {
+const match = label.match(
+/^([a-zA-Z0-9_]+)=”([^”]*)”$/,
+);
+
+if (!match) {
+  throw new Error(
+    `Invalid Analytics Engine label expression: ${label}`,
+  );
+}
+const [, key, value] = match;
+if (key === 'repository_name') {
+  repositoryName = value;
+  continue;
+}
+throw new Error(
+  `Unsupported Analytics Engine label: ${key}`,
+);
+
+}
+
+return {
+repositoryName,
+};
+};
+
+/**
+
+* Analytics Engine implementation of IMetricsQueryRepository.
+* Mapper v2 blob layout:
+* blob1 = metric name
+* blob2 = field name
+* blob3 = field type
+* blob4 = environment
+* blob5 = repository_name
+* blob6 = org_name
+* blob7 = other tags JSON
+* blob8 = schema version
+* double1 = timestamp in milliseconds
+* double2 = metric value
+    */
+    export class AnalyticsEngineMetricsQueryRepository
+    implements IMetricsQueryRepository
+    {
+    private readonly processor =
+    new AnalyticsEngineTimeSeriesProcessor();
+
+constructor(
+private readonly analytics: AnalyticsSQLBinding,
+private readonly datasetName: string,
+private readonly environment: string,
+) {}
+
+async queryMaxOverTime({
+metricName,
+start,
+end,
+step,
+labels,
+}: QueryMaxOverTimeArgs): Promise {
+if (
+!/^[a-zA-Z0-9_]+$/.test(this.datasetName)
+) {
+throw new Error(
+‘Invalid Analytics Engine dataset name’,
+);
+}
+
+if (
+  !Number.isFinite(start) ||
+  !Number.isFinite(end) ||
+  start > end
+) {
+  throw new Error(
+    'Invalid Analytics Engine query time range',
+  );
+}
+const mapping = getMetricMapping(metricName);
+const parsedLabels = parseLabels(labels);
+const conditions = [
+  'blob1 = $metricName',
+  'blob2 = $fieldName',
+  'blob4 = $environment',
+  'blob7 = $otherTags',
+  'blob8 = $schemaVersion',
+  'double1 >= $start',
+  'double1 <= $end',
+];
+const params: Record<string, string | number> = {
+  metricName: mapping.metricName,
+  fieldName: mapping.fieldName,
+  environment: this.environment,
+  otherTags: '{}',
+  schemaVersion: 'v2',
+  start,
+  end,
+};
+if (
+  parsedLabels.repositoryName !== undefined
+) {
+  conditions.push(
+    'blob5 = $repositoryName',
+  );
+  params.repositoryName =
+    parsedLabels.repositoryName;
+}
+const query = `
+  SELECT
+    double1 AS event_timestamp,
+    double2 AS metric_value
+  FROM events.analyticsEngine."${this.datasetName}"
+  WHERE ${conditions.join(' AND ')}
+  ORDER BY double1 ASC
+  LIMIT 10000
+`;
+const response = await this.analytics.query({
+  query,
+  params,
+});
+const samples: MetricSample[] =
+  response.data.map((row) => {
+    const timestamp = Number(
+      row.event_timestamp,
     );
-  }
+    const value = Number(
+      row.metric_value,
+    );
+    if (
+      !Number.isFinite(timestamp) ||
+      !Number.isFinite(value)
+    ) {
+      throw new Error(
+        'Invalid Analytics Engine query result',
+      );
+    }
+    return {
+      timestamp,
+      value,
+    };
+  });
+return this.processor.process(
+  samples,
+  start,
+  end,
+  step,
+);
+
+}
 }

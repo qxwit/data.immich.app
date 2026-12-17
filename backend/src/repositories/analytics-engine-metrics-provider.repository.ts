@@ -4,7 +4,7 @@ import { IMetricsPushProviderRepository } from 'src/interfaces/metrics-provider.
 import {
   AnalyticsEngineDataPoint,
   AnalyticsMetricMapper,
-} from './analytics-metric.mapper';
+} from 'src/repositories/analytics-metric.mapper';
 
 export interface AnalyticsEngineDatasetBinding {
   writeDataPoint(dataPoint: {

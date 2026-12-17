@@ -19,6 +19,37 @@ export interface AnalyticsSQLBinding {
   }>;
 }
 
+/**
+ * Maps the public metric name to the actual field name
+ * stored by AnalyticsMetricMapper.
+ *
+ * AnalyticsMetricMapper stores one data point per field:
+ * blob1 = metric name
+ * blob2 = field name
+ * blob3 = field type
+ * blob4 = tags JSON
+ * blob5 = schema version
+ * double1 = timestamp in milliseconds
+ * double2 = value
+ */
+const getMetricFieldName = (metricName: string): string => {
+  const mappings: Record<string, string> = {
+    repository_issue_open_total: 'open_total',
+    repository_pull_request_open_total: 'open_total',
+    repository_star_total: 'total',
+    repository_discussion_total: 'total',
+    repository_pull_request_merged_total: 'merged_total',
+    repository_reddit_subscriber_total: 'total',
+    repository_discord_member_total: 'total',
+  };
+
+  const normalized = metricName
+    .replace(/^immich_data:/, '')
+    .replace(/:max\d+[hd]$/, '');
+
+  return mappings[normalized] ?? 'total';
+};
+
 export class AnalyticsEngineMetricsQueryRepository
   implements IMetricsQueryRepository
 {
@@ -38,21 +69,23 @@ export class AnalyticsEngineMetricsQueryRepository
     step,
     labels,
   }: QueryMaxOverTimeArgs): Promise<RangeQueryResponse> {
-    if (!/^[a-zA-Z0-9_-]+$/.test(this.datasetName)) {
+    if (!/^[a-zA-Z0-9_]+$/.test(this.datasetName)) {
       throw new Error('Invalid Analytics Engine dataset name');
     }
 
+    const fieldName = getMetricFieldName(metricName);
+
     const conditions = [
       'blob1 = $metricName',
-      'blob3 = $fieldName',
-      'blob4 = $environment',
+      'blob2 = $fieldName',
+      'JSONExtractString(blob4, \'environment\') = $environment',
       'double1 >= $start',
       'double1 <= $end',
     ];
 
     const params: Record<string, string | number> = {
       metricName,
-      fieldName: 'total',
+      fieldName,
       environment: this.environment,
       start,
       end,
@@ -68,20 +101,9 @@ export class AnalyticsEngineMetricsQueryRepository
       const key = match[1];
       const value = match[2];
 
-      const blobMap: Record<string, string> = {
-        repository_name: 'blob5',
-        org_name: 'blob6',
-      };
-
-      const column = blobMap[key];
-
-      if (column) {
-        conditions.push(`${column} = $label${index}`);
-      } else {
-        conditions.push(
-          `JSONExtractString(blob7, '${key}') = $label${index}`,
-        );
-      }
+      conditions.push(
+        `JSONExtractString(blob4, '${key}') = $label${index}`,
+      );
 
       params[`label${index}`] = value;
     });

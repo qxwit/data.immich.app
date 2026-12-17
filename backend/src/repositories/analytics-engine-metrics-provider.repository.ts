@@ -10,7 +10,7 @@ export interface AnalyticsEngineDatasetBinding {
   writeDataPoint(dataPoint: {
     blobs?: string[];
     doubles?: number[];
-    index?: string;
+    indexes?: string[];
   }): void;
 }
 
@@ -37,10 +37,9 @@ export class AnalyticsEngineMetricsPushProvider
     this.dataset.writeDataPoint({
       blobs: point.blobs,
       doubles: point.doubles,
-      index: point.index,
+      indexes: [point.index],
     });
   }
-
   async flush(): Promise<void> {
     // Analytics Engine writeDataPoint is non-blocking.
     // There is no HTTP batch flush operation.

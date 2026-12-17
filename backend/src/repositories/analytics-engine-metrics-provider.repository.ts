@@ -17,11 +17,13 @@ export interface AnalyticsEngineDatasetBinding {
 export class AnalyticsEngineMetricsPushProvider
   implements IMetricsPushProviderRepository
 {
-  private readonly mapper = new AnalyticsMetricMapper();
+  private readonly mapper: AnalyticsMetricMapper;
 
   constructor(
     private readonly dataset: AnalyticsEngineDatasetBinding,
-  ) {}
+  ) {
+    this.mapper = new AnalyticsMetricMapper();
+  }
 
   pushMetric(metric: Metric): void {
     const points = this.mapper.map(metric);
@@ -40,7 +42,8 @@ export class AnalyticsEngineMetricsPushProvider
   }
 
   async flush(): Promise<void> {
-    // Analytics Engine writes are non-blocking.
-    // This method exists to satisfy the common Provider interface.
+    // Analytics Engine writeDataPoint is non-blocking.
+    // There is no HTTP batch flush operation.
+    return Promise.resolve();
   }
 }

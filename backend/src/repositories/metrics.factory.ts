@@ -1,6 +1,6 @@
 import { IMetricsPushProviderRepository } from 'src/interfaces/metrics-provider.interface';
 
-import { InfluxMetricsPushProvider } from './influx-metrics-provider.repository';
+import { InfluxMetricsPushProvider } from 'src/repositories/influx-metrics-provider.repository';
 import {
   AnalyticsEngineDatasetBinding,
   AnalyticsEngineMetricsPushProvider,

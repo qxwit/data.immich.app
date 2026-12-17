@@ -82,11 +82,24 @@ export class DiscordRepository {
     const response = await fetch(url, {
       headers: {
         'User-Agent': this.userAgent,
+        Accept: 'application/json',
       },
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to fetch Discord data: ${response.status} ${response.statusText}`);
+      //throw new Error(`Failed to fetch Discord data: ${response.status} ${response.statusText}`);
+      const errorText = await response.text();
+      console.error('Discord API request failed', {
+        inviteCode,
+        status: response.status,
+        statusText: response.statusText,
+        body: errorText.slice(0, 2000),
+      });
+
+      throw new Error(
+        `Discord API ${response.status} ${response.statusText}: ${errorText.slice(0, 500)}`,
+
+      );
     }
 
     return response.json() as Promise<DiscordInviteResponse>;

@@ -2,7 +2,6 @@ import { AutoRouter, error, IRequest } from 'itty-router';
 
 import { QueueItem } from 'src/interfaces/queue.interface';
 
-import { CloudflareDeferredRepository } from 'src/repositories/cloudflare-deterred.repository';
 import { CloudflareQueueRepository } from 'src/repositories/cloudflare-queue.repository';
 import { GithubRepository } from 'src/repositories/github.repository';
 
@@ -21,21 +20,34 @@ import { RedditIngestWorker } from 'src/workers/reddit-ingest.worker';
 
 type FetchRequest = IRequest & Parameters<ExportedHandlerFetchHandler>[0];
 
-type WriteBackend = 'victoriametrics' | 'analytics-engine' | 'dual';
+type WriteBackend =
+  | 'victoriametrics'
+  | 'analytics-engine'
+  | 'dual';
 
-type QueryBackend = 'victoriametrics' | 'analytics-engine';
+type QueryBackend =
+  | 'victoriametrics'
+  | 'analytics-engine';
 
 type MetricsProviders = {
   providers: Array<
-    InfluxMetricsPushProvider | AnalyticsEngineMetricsPushProvider
+    InfluxMetricsPushProvider |
+    AnalyticsEngineMetricsPushProvider
   >;
   flush: () => Promise<void>;
 };
 
 const asEnvTag = (env: WorkerEnv) =>
-  [env.ENVIRONMENT, env.STAGE].filter(Boolean).join('_');
+  [env.ENVIRONMENT, env.STAGE]
+    .filter(Boolean)
+    .join('_');
 
-const getWriteBackend = (env: WorkerEnv): WriteBackend => {
+/**
+ * Resolve the metrics write backend.
+ */
+const getWriteBackend = (
+  env: WorkerEnv,
+): WriteBackend => {
   const value = env.METRICS_WRITE_BACKEND || 'victoriametrics';
 
   if (
@@ -43,33 +55,56 @@ const getWriteBackend = (env: WorkerEnv): WriteBackend => {
     value !== 'analytics-engine' &&
     value !== 'dual'
   ) {
-    throw new Error(`Invalid METRICS_WRITE_BACKEND: ${value}`);
+    throw new Error(
+      `Invalid METRICS_WRITE_BACKEND: ${value}`,
+    );
   }
 
   return value;
 };
 
-const getQueryBackend = (env: WorkerEnv): QueryBackend => {
+/**
+ * Resolve the metrics query backend.
+ */
+const getQueryBackend = (
+  env: WorkerEnv,
+): QueryBackend => {
   const value = env.METRICS_QUERY_BACKEND || 'victoriametrics';
 
   if (
     value !== 'victoriametrics' &&
     value !== 'analytics-engine'
   ) {
-    throw new Error(`Invalid METRICS_QUERY_BACKEND: ${value}`);
+    throw new Error(
+      `Invalid METRICS_QUERY_BACKEND: ${value}`,
+    );
   }
 
   return value;
 };
 
-const createMetricsProviders = (env: WorkerEnv): MetricsProviders => {
+/**
+ * Create one or more metrics push providers.
+ *
+ * Supported modes:
+ * - victoriametrics
+ * - analytics-engine
+ * - dual
+ */
+const createMetricsProviders = (
+  env: WorkerEnv,
+): MetricsProviders => {
   const backend = getWriteBackend(env);
 
   const providers: Array<
-    InfluxMetricsPushProvider | AnalyticsEngineMetricsPushProvider
+    InfluxMetricsPushProvider |
+    AnalyticsEngineMetricsPushProvider
   > = [];
 
-  if (backend === 'victoriametrics' || backend === 'dual') {
+  if (
+    backend === 'victoriametrics' ||
+    backend === 'dual'
+  ) {
     providers.push(
       new InfluxMetricsPushProvider(
         env.VMETRICS_DATA_API_URL,
@@ -78,7 +113,10 @@ const createMetricsProviders = (env: WorkerEnv): MetricsProviders => {
     );
   }
 
-  if (backend === 'analytics-engine' || backend === 'dual') {
+  if (
+    backend === 'analytics-engine' ||
+    backend === 'dual'
+  ) {
     providers.push(
       new AnalyticsEngineMetricsPushProvider(
         env.ANALYTICS_ENGINE,
@@ -95,7 +133,9 @@ const createMetricsProviders = (env: WorkerEnv): MetricsProviders => {
       );
 
       const failures = results.filter(
-        (result): result is PromiseRejectedResult =>
+        (
+          result,
+        ): result is PromiseRejectedResult =>
           result.status === 'rejected',
       );
 
@@ -109,7 +149,12 @@ const createMetricsProviders = (env: WorkerEnv): MetricsProviders => {
   };
 };
 
-const createMetricsQueryRepository = (env: WorkerEnv) => {
+/**
+ * Create the selected metrics query repository.
+ */
+const createMetricsQueryRepository = (
+  env: WorkerEnv,
+) => {
   const backend = getQueryBackend(env);
 
   if (backend === 'analytics-engine') {
@@ -127,41 +172,38 @@ const createMetricsQueryRepository = (env: WorkerEnv) => {
   );
 };
 
-const newApiWorker = (
-  request: FetchRequest,
-  env: WorkerEnv,
-  ctx: ExecutionContext,
-) => {
-  const deferredRepository = new CloudflareDeferredRepository(ctx);
+/**
+ * Create API worker.
+ *
+ * API requests only query metrics.
+ */
+const newApiWorker = (env: WorkerEnv) => {
+  const metricsRepository =
+    createMetricsQueryRepository(env);
 
-  const metrics = createMetricsQueryRepository(env);
-
-  // Preserve the existing deferred VictoriaMetrics flush behavior.
-  if (
-    getWriteBackend(env) === 'victoriametrics' ||
-    getWriteBackend(env) === 'dual'
-  ) {
-    const influxProvider = new InfluxMetricsPushProvider(
-      env.VMETRICS_DATA_API_URL,
-      env.VMETRICS_DATA_WRITE_TOKEN,
-    );
-
-    deferredRepository.defer(() => influxProvider.flush());
-  }
-
-  return new ApiWorker(metrics);
+  return new ApiWorker(metricsRepository);
 };
 
+/**
+ * Create ingest API worker.
+ */
 const newIngestApiWorker = (
-  request: FetchRequest,
   env: WorkerEnv,
 ) => {
-  const queue = new CloudflareQueueRepository(env.DATA_QUEUE);
+  const queue = new CloudflareQueueRepository(
+    env.DATA_QUEUE,
+  );
 
   return new IngestApiWorker(queue);
 };
 
-const slugAuth = (req: FetchRequest, env: WorkerEnv) => {
+/**
+ * Validate ingestion slug.
+ */
+const slugAuth = (
+  req: FetchRequest,
+  env: WorkerEnv,
+) => {
   const slug = env.SLUG;
 
   if (slug && req.params.slug !== slug) {
@@ -173,43 +215,70 @@ const handleError = (err: Error) => {
   return error(500, err.message);
 };
 
-const router = AutoRouter<FetchRequest, [WorkerEnv, ExecutionContext]>()
-  .get('/api/github', (...args) => newApiWorker(...args).getGithubData())
-  .get('/api/reddit', (...args) => newApiWorker(...args).getRedditData())
-  .get('/api/discord', (...args) => newApiWorker(...args).getDiscordData())
+/**
+ * HTTP routes.
+ */
+const router = AutoRouter<
+  FetchRequest,
+  [WorkerEnv, ExecutionContext]
+>()
+  .get(
+    '/api/github',
+    (_req, env) =>
+      newApiWorker(env).getGithubData(),
+  )
+  .get(
+    '/api/reddit',
+    (_req, env) =>
+      newApiWorker(env).getRedditData(),
+  )
+  .get(
+    '/api/discord',
+    (_req, env) =>
+      newApiWorker(env).getDiscordData(),
+  )
   .post(
     '/ingest/github/:slug',
     slugAuth,
     async (req, env) =>
-      newIngestApiWorker(req, env)
+      newIngestApiWorker(env)
         .onGithubEvent(await req.json())
         .catch(handleError)
-        .then(() => new Response(null, { status: 204 })),
+        .then(
+          () => new Response(null, { status: 204 }),
+        ),
   );
 
 export default {
   fetch: router.fetch,
 
+  /**
+   * Queue consumer.
+   */
   queue: async (batch, env) => {
-    const metricsProviders = createMetricsProviders(env);
+    const metricsProviders =
+      createMetricsProviders(env);
 
-    const metricsRepository = new MetricsPushRepository(
-      'immich_data_repository',
-      {},
-      metricsProviders.providers,
-    );
+    const metricsRepository =
+      new MetricsPushRepository(
+        'immich_data_repository',
+        {},
+        metricsProviders.providers,
+      );
 
-    const githubRepository = new GithubRepository(
-      env.GITHUB_APP_ID,
-      env.GITHUB_APP_PEM,
-      env.GITHUB_APP_INSTALLATION_ID,
-    );
+    const githubRepository =
+      new GithubRepository(
+        env.GITHUB_APP_ID,
+        env.GITHUB_APP_PEM,
+        env.GITHUB_APP_INSTALLATION_ID,
+      );
 
-    const ingestProcessWorker = new IngestProcessorWorker(
-      metricsRepository,
-      githubRepository,
-      asEnvTag(env),
-    );
+    const ingestProcessWorker =
+      new IngestProcessorWorker(
+        metricsRepository,
+        githubRepository,
+        asEnvTag(env),
+      );
 
     try {
       if (batch.queue.startsWith('data-ingest')) {
@@ -220,28 +289,35 @@ export default {
     }
   },
 
+  /**
+   * Scheduled ingestion.
+   */
   scheduled: async (event, env) => {
-    const metricsProviders = createMetricsProviders(env);
+    const metricsProviders =
+      createMetricsProviders(env);
 
-    const metricsRepository = new MetricsPushRepository(
-      'immich_data_repository',
-      {},
-      metricsProviders.providers,
-    );
+    const metricsRepository =
+      new MetricsPushRepository(
+        'immich_data_repository',
+        {},
+        metricsProviders.providers,
+      );
 
-    const redditWorker = new RedditIngestWorker(
-      metricsRepository,
-      asEnvTag(env),
-      {
-        clientId: env.REDDIT_OAUTH_CLIENT_ID,
-        clientSecret: env.REDDIT_OAUTH_CLIENT_SECRET,
-      },
-    );
+    const redditWorker =
+      new RedditIngestWorker(
+        metricsRepository,
+        asEnvTag(env),
+        {
+          clientId: env.REDDIT_OAUTH_CLIENT_ID,
+          clientSecret: env.REDDIT_OAUTH_CLIENT_SECRET,
+        },
+      );
 
-    const discordWorker = new DiscordIngestWorker(
-      metricsRepository,
-      asEnvTag(env),
-    );
+    const discordWorker =
+      new DiscordIngestWorker(
+        metricsRepository,
+        asEnvTag(env),
+      );
 
     try {
       await Promise.all([

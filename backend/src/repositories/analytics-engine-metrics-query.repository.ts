@@ -71,6 +71,52 @@ const getMetricMapping = (metricName: string): MetricMapping => {
   return mapping;
 };
 
+/**
+ * Parse a duration string into milliseconds.
+ *
+ * Supported units:
+ * ms, s, m, h, d, w, y
+ */
+const parseDuration = (step: string): number => {
+  const unitMap: Record<string, number> = {
+    ms: 1,
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+    w: 7 * 24 * 60 * 60 * 1000,
+    y: 365 * 24 * 60 * 60 * 1000,
+  };
+
+  const pattern = /(\d+(?:\.\d+)?)(ms|s|m|h|d|w|y)/g;
+
+  let total = 0;
+  let consumed = '';
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(step)) !== null) {
+    const value = Number(match[1]);
+    const unit = match[2];
+
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new Error(`Invalid step: ${step}`);
+    }
+
+    total += value * unitMap[unit];
+    consumed += match[0];
+  }
+
+  if (
+    consumed !== step ||
+    !Number.isFinite(total) ||
+    total <= 0
+  ) {
+    throw new Error(`Unsupported step: ${step}`);
+  }
+
+  return total;
+};
+
 const parseLabels = (
   labels: string[],
 ): {
@@ -137,15 +183,27 @@ export class AnalyticsEngineMetricsQueryRepository
       );
     }
 
+    const interval = parseDuration(step);
+
     const mapping = getMetricMapping(metricName);
     const parsedLabels = parseLabels(labels);
+
+    /**
+     * The first evaluation point is start.
+     *
+     * max_over_time uses the window:
+     * (evaluation - interval, evaluation]
+     *
+     * Therefore, samples before start are required.
+     */
+    const queryStart = start - interval;
 
     const conditions = [
       'blob1 = $metricName',
       'blob2 = $fieldName',
       'blob4 = $environment',
       'blob8 = $schemaVersion',
-      'double1 >= $start',
+      'double1 > $queryStart',
       'double1 <= $end',
     ];
 
@@ -154,7 +212,7 @@ export class AnalyticsEngineMetricsQueryRepository
       fieldName: mapping.fieldName,
       environment: this.environment,
       schemaVersion: 'v2',
-      start,
+      queryStart,
       end,
     };
 

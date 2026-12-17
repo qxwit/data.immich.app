@@ -76,34 +76,47 @@ export class DiscordRepository {
     return response.json();
   }
 
-  async getGuildStats(inviteCode: string = 'immich'): Promise<DiscordInviteResponse> {
-    const url = `${this.apiBase}/invites/${inviteCode}?with_counts=true&with_expiration=true`;
+  async getGuildStats(
+  inviteCode: string = 'immich',
+): Promise<DiscordInviteResponse> {
+  const url =
+    `${this.apiBase}/invites/${encodeURIComponent(inviteCode)}` +
+    '?with_counts=true&with_expiration=true';
 
-    const response = await fetch(url, {
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
       headers: {
         'User-Agent': this.userAgent,
         Accept: 'application/json',
       },
     });
-
-    if (!response.ok) {
-      //throw new Error(`Failed to fetch Discord data: ${response.status} ${response.statusText}`);
-      const errorText = await response.text();
-      console.error('Discord API request failed', {
-        inviteCode,
-        status: response.status,
-        statusText: response.statusText,
-        body: errorText.slice(0, 2000),
-      });
-
-      throw new Error(
-        `Discord API ${response.status} ${response.statusText}: ${errorText.slice(0, 500)}`,
-
-      );
-    }
-
-    return response.json() as Promise<DiscordInviteResponse>;
+  } catch (error) {
+    console.error('Discord network request failed:', {
+      inviteCode,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
   }
+
+  if (!response.ok) {
+    const body = await response.text();
+
+    console.error('Discord API request failed:', {
+      inviteCode,
+      status: response.status,
+      statusText: response.statusText,
+      body: body.slice(0, 2000),
+    });
+
+    throw new Error(
+      `Discord API ${response.status}: ${body.slice(0, 500)}`,
+    );
+  }
+
+  return response.json() as Promise<DiscordInviteResponse>;
+}
 
   async getGuildMembers(guildId: string, botToken: string, limit = 1000, after?: string): Promise<DiscordMember[]> {
     const params = new URLSearchParams({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Metric } from 'src/interfaces/metrics.interface';
-import { AnalyticsMetricMapper } from './analytics-metric.mapper';
+import { AnalyticsMetricMapper } from 'src/repositories/analytics-metric.mapper';
 
 describe('AnalyticsMetricMapper', () => {
   const mapper = new AnalyticsMetricMapper();

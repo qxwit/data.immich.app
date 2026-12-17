@@ -46,3 +46,10 @@ dead_letter_queue = "data-ingest-dev-dlq"
 # Scheduled trigger
 [triggers]
 crons = ["0 */6 * * *"]
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+
+[observability.traces]
+enabled = false

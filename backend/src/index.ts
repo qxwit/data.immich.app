@@ -250,21 +250,17 @@ const router = AutoRouter<
   );
 
 export default {
-  fetch: router.fetch,
-  /*
+  //fetch: router.fetch,
   fetch: async (request, env, ctx) => {
-  const url = new URL(request.url);
-
-  if (
-    url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/ingest/')
-  ) {
-    return router.fetch(request, env, ctx);
-  }
-
-  return env.ASSETS.fetch(request);
-},
-*/
+    const url = new URL(request.url);
+    if (
+      url.pathname.startsWith('/api/') ||
+      url.pathname.startsWith('/ingest/')
+    ) {
+      return router.fetch(request, env, ctx);
+    }
+    return env.ASSETS.fetch(request);
+  },
   /**
    * Queue consumer.
    */

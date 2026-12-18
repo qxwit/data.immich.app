@@ -51,5 +51,10 @@ crons = ["0 */6 * * *"]
 enabled = true
 invocation_logs = true
 
+# Frontend static assets
+[assets]
+directory = "../dist/frontend"
+binding = "ASSETS"
+
 [observability.traces]
 enabled = false

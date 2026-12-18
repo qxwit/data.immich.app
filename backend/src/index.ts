@@ -250,7 +250,8 @@ const router = AutoRouter<
   );
 
 export default {
-  /* fetch: router.fetch,*/
+  fetch: router.fetch,
+  /*
   fetch: async (request, env, ctx) => {
   const url = new URL(request.url);
 
@@ -263,7 +264,7 @@ export default {
 
   return env.ASSETS.fetch(request);
 },
-
+*/
   /**
    * Queue consumer.
    */

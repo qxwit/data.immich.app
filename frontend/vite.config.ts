@@ -13,7 +13,7 @@ export default defineConfig({
     tailwindcss(),
     sveltekit({
       preprocess: vitePreprocess(),
-      adapter: adapter({ pages: '../dist/frontend' }),
+      adapter: adapter({ pages: '../dist/frontend',fallback: 'index.html' }),
     }),
   ],
   server: {

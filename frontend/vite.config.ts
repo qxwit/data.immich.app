@@ -4,7 +4,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 
-const apiHost = process.env.IMMICH_BACKEND || 'https://data.immich.app/';
+const apiHost = process.env.IMMICH_BACKEND || '/';
 
 console.log(`Connecting to ${apiHost}`);
 

@@ -11,6 +11,7 @@ interface WorkerEnv extends Omit<Env, 'ENVIRONMENT' | 'STAGE' | 'DEPLOYMENT_KEY'
   GITHUB_APP_INSTALLATION_ID: string;
   REDDIT_OAUTH_CLIENT_ID: string;
   REDDIT_OAUTH_CLIENT_SECRET: string;
+  ASSETS: Fetcher;
   METRICS_WRITE_BACKEND:
   | 'victoriametrics'
   | 'analytics-engine'

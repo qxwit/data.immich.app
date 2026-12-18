@@ -55,6 +55,7 @@ invocation_logs = true
 [assets]
 directory = "../dist/frontend"
 binding = "ASSETS"
+run_worker_first = ["/api/*", "/ingest/*"]
 
 [observability.traces]
 enabled = false
